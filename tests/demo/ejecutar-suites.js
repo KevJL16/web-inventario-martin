@@ -10,7 +10,8 @@
 //             DEMO_MANUAL=1      cada suite empieza al pulsar Enter (para narrar a su ritmo)
 // ============================================================================
 
-import { spawnSync } from 'node:child_process';
+import { spawn } from 'node:child_process';
+import path from 'node:path';
 import readline from 'node:readline/promises';
 
 const PAUSA = Number(process.env.DEMO_PAUSA || 3000);
@@ -37,6 +38,24 @@ async function continuar(texto) {
   rl.close();
 }
 
+// La ruta absoluta del proyecto (con / o \) se muestra solo como el nombre de la carpeta,
+// para que en el video no aparezca la ruta del equipo (Vitest la imprime en «RUN»).
+const raiz = process.cwd();
+const escapar = (t) => t.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+const rutaAbsoluta = new RegExp([raiz, raiz.split(path.sep).join('/')].map(escapar).join('|'), 'gi');
+const ocultarRuta = (texto) => texto.replace(rutaAbsoluta, path.basename(raiz));
+
+// Ejecuta la suite mostrando su salida en vivo (con colores) y la ruta oculta
+function ejecutar(cmd, env) {
+  return new Promise((resolve) => {
+    const { NO_COLOR, ...base } = process.env; // con la salida redirigida, los colores se fuerzan
+    const hijo = spawn(cmd, { shell: true, stdio: ['inherit', 'pipe', 'pipe'], env: { ...base, FORCE_COLOR: '1', ...env } });
+    hijo.stdout.on('data', (d) => process.stdout.write(ocultarRuta(d.toString())));
+    hijo.stderr.on('data', (d) => process.stderr.write(ocultarRuta(d.toString())));
+    hijo.on('close', (codigo) => resolve(codigo));
+  });
+}
+
 const resultados = [];
 for (const [i, s] of suites.entries()) {
   console.log(`\n${NARANJA}${'═'.repeat(72)}${FIN}`);
@@ -46,8 +65,8 @@ for (const [i, s] of suites.entries()) {
   console.log(`${NARANJA}${'═'.repeat(72)}${FIN}\n`);
   await continuar(`  ${NARANJA}Enter para ejecutar…${FIN}`);
   const inicio = Date.now();
-  const r = spawnSync(s.cmd, { shell: true, stdio: 'inherit', env: { ...process.env, ...(s.env || {}) } });
-  resultados.push({ ...s, ok: r.status === 0, seg: ((Date.now() - inicio) / 1000).toFixed(1) });
+  const codigo = await ejecutar(s.cmd, s.env || {});
+  resultados.push({ ...s, ok: codigo === 0, seg: ((Date.now() - inicio) / 1000).toFixed(1) });
   esperar(PAUSA);
 }
 
