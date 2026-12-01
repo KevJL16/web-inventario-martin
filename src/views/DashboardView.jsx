@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, lazy, Suspense } from 'react';
 import { useInventory } from '../context/InventoryContext';
 import { useAuth } from '../context/AuthContext';
 import {
@@ -16,6 +16,8 @@ import {
 } from 'lucide-react';
 import { VentaModal } from './components/VentaModal';
 import { VentasPieChart } from '../components/dashboard/VentasPieChart';
+// Recharts se descarga aparte, solo al abrir el Dashboard: el login y el resto de la app no cargan la librería
+const TendenciasCharts = lazy(() => import('../components/dashboard/TendenciasCharts').then((m) => ({ default: m.TendenciasCharts })));
 import { canAccessModule } from '../config/modulePermissions';
 import { canSell, hideCostsFor, isSalesOnly } from '../../shared/roleRules.js';
 
@@ -421,6 +423,11 @@ export const DashboardView = ({ setActiveTab }) => {
         </div>
 
       </div>
+
+      {/* Gráficos de tendencia (últimos 6 meses). El Vendedor solo ve los de ventas */}
+      <Suspense fallback={<p className="text-xs text-slate-500" role="status">Cargando gráficos de tendencia…</p>}>
+        <TendenciasCharts movimientos={visibleMovements} productos={products} soloVentas={soloVentas} />
+      </Suspense>
 
       {/* Modal Dedicado de Registro de Venta */}
       <VentaModal
